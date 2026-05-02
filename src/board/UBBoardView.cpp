@@ -187,6 +187,11 @@ void UBBoardView::init ()
 
     mVirtualKeyboardActive = false;
 
+    // Initialize gesture detection for side swipe tool switching
+    mGestureDetectionEnabled = true;
+    mGestureStartPos = QPoint(-1, -1);
+    mLastToolBeforeGesture = UBStylusTool::Pen;
+
     settingChanged (QVariant ());
 
     unsetCursor();
@@ -1119,6 +1124,12 @@ void UBBoardView::mousePressEvent (QMouseEvent *event)
 #endif
     mMouseDownPos = eventPosition.toPoint();
 
+    // Initialize gesture detection on left edge for tool switching
+    if (mGestureDetectionEnabled && event->button() == Qt::LeftButton) {
+        mGestureStartPos = eventPosition.toPoint();
+        mLastToolBeforeGesture = UBDrawingController::drawingController()->stylusTool();
+    }
+
     setMovingItem(scene()->itemAt(this->mapToScene(eventPosition.toPoint()), QTransform()));
 
     if (event->button () == Qt::LeftButton && isInteractive())
@@ -1212,8 +1223,15 @@ void UBBoardView::mousePressEvent (QMouseEvent *event)
     }
     else if (event->button () == Qt::RightButton && isInteractive())
     {
-        // forward right-click events to items
+        // Right-click toggles between pen and eraser (Apple-like behavior)
         int currentTool = (UBStylusTool::Enum)UBDrawingController::drawingController ()->stylusTool ();
+        
+        if (currentTool == UBStylusTool::Eraser || currentTool == UBStylusTool::Pen) {
+            int newTool = (currentTool == UBStylusTool::Pen) ? UBStylusTool::Eraser : UBStylusTool::Pen;
+            UBDrawingController::drawingController()->setStylusTool(newTool);
+            event->accept();
+            return;
+        }
 
         switch (currentTool)
         {
@@ -1257,6 +1275,22 @@ void UBBoardView::mouseMoveEvent (QMouseEvent *event)
     mIsDragInProgress = true;
     mWidgetMoved = true;
     mLongPressTimer.stop();
+
+    // Handle side gesture for tool switching
+    if (mGestureDetectionEnabled && mGestureStartPos.x() >= 0) {
+#if (QT_VERSION >= QT_VERSION_CHECK(6, 0, 0))
+        QPointF eventPosition = event->position();
+#else
+        QPointF eventPosition = event->localPos();
+#endif
+        int deltaX = eventPosition.x() - mGestureStartPos.x();
+        
+        // Detect swipe from left edge (>100px horizontal movement within 50px vertical)
+        if (deltaX > 100 && qAbs(eventPosition.y() - mGestureStartPos.y()) < 50) {
+            handleSideGesture(mLastToolBeforeGesture);
+            mGestureStartPos = QPoint(-1, -1); // Reset gesture
+        }
+    }
 
     if (isAbsurdPoint (event->pos ())) {
         event->accept ();

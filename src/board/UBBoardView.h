@@ -213,11 +213,17 @@ private:
     QMargins mMargins{};
     UBSnapIndicator* mSnapIndicator{nullptr};
 
+    // Gesture detection for side swipe tool switching
+    bool mGestureDetectionEnabled;
+    QPoint mGestureStartPos;
+    int mLastToolBeforeGesture;
+
     static bool hasSelectedParents(QGraphicsItem * item);
 
 private slots:
     void settingChanged(QVariant newValue);
     void movingItemDestroyed(QObject* item = nullptr);
+    void handleSideGesture(int tool);
 
 public slots:
     void virtualKeyboardActivated(bool b);
